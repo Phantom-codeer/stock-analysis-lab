@@ -1,0 +1,11 @@
+[project]
+name = "stock-analysis-lab"
+version = "1.0.0"
+description = "Indian stock market analysis: trends, probabilities, risk sizing, intraday and F&O tools (Streamlit)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["app"]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning", "ignore::FutureWarning"]
+addopts = "-q"
