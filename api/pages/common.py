@@ -74,7 +74,8 @@ def heading(symbol: str, df: pd.DataFrame) -> dict:
     name = COMPANY_NAMES.get(base) or (display_name(symbol) if is_index(symbol) else analysis.profile(symbol)["name"])
     return {"symbol": base, "id": base if symbol.endswith(".NS") else symbol, "name": name, "index": is_index(symbol),
             "exchange": "BSE" if symbol.endswith(".BO") else "NSE", "sector": COMPANY_SECTORS.get(base, ""),
-            "price": float(df["Close"].iloc[-1]), "day": pct_change(df), "asOf": df.index[-1], "open": market_open()}
+            "price": float(df["Close"].iloc[-1]), "day": pct_change(df), "asOf": df.index[-1], "open": market_open(),
+            "bseFrom": df.attrs.get("bse_from")}
 
 
 def dates(index) -> list[str]:

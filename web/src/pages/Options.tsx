@@ -146,7 +146,8 @@ function Implied({ s, c }: { s: Setup; c: Contract }) {
 }
 
 const TABS = [["build", "Strategy builder"], ["chain", "Real option chain"], ["greeks", "Prices and Greeks"], ["implied", "Implied volatility"]] as const;
-const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+/** The first day that can still expire: today in India, or tomorrow once trading has closed at 15:30. */
+const earliest = () => new Date(Date.now() + 8.5 * 3_600_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 function Desk({ symbol }: { symbol: string }) {
   const [tab, setTab] = useParam("tab", "build");
@@ -159,7 +160,7 @@ function Desk({ symbol }: { symbol: string }) {
       {s && c && (
         <>
           <form className="tile t-ink contract" onSubmit={(e) => e.preventDefault()}>
-            <div className="field"><label htmlFor="expiry">Expiry</label><div className="entry"><input id="expiry" type="date" min={today()} value={expiry || s.expiry} onChange={(e) => { if (e.target.value >= today()) setExpiry(e.target.value); }} /></div><p>A day earlier when it falls on a holiday</p></div>
+            <div className="field"><label htmlFor="expiry">Expiry</label><div className="entry"><input id="expiry" type="date" min={earliest()} value={expiry || s.expiry} onChange={(e) => { if (e.target.value >= earliest()) setExpiry(e.target.value); }} /></div><p>A day earlier when it falls on a holiday</p></div>
             <NumberField label="Implied volatility, a year" unit="%" value={iv ?? s.iv} onChange={setIv} min={1} max={200} step={0.5} hint={symbol === "^NSEI" ? "Starts at India VIX" : "Starts at the last 20 days. Your broker shows the live one"} />
             <NumberField label="Interest rate" unit="%" value={rate} onChange={setRate} min={0} max={15} step={0.25} />
             <NumberField label="Lot size" value={lot} onChange={(v) => setLot(Math.round(v))} min={1} max={100000} step={1} hint="Exchanges revise it. Check the current one" />

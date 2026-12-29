@@ -22,15 +22,7 @@ vix = analysis.daily("^INDIAVIX", "1y")
 hv20 = float(ind.realized_vol(daily["Close"], 20).iloc[-1])
 
 today = date.today()
-if under == "^BSESN":
-    default_expiry = opt.next_weekday(today, 3)  # BSE weekly expiry: Thursday
-elif under in ("^NSEI",):
-    default_expiry = opt.next_weekday(today, 1)  # NSE weekly expiry: Tuesday
-else:
-    default_expiry = opt.last_weekday_of_month(today.year, today.month, 1)
-    if default_expiry < today:
-        nxt = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
-        default_expiry = opt.last_weekday_of_month(nxt.year, nxt.month, 1)
+default_expiry = opt.default_expiry(under, today)
 
 a, b, c, d = st.columns(4)
 expiry = a.date_input("Expiry", default_expiry, min_value=today,

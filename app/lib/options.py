@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 import numpy as np
 import pandas as pd
@@ -41,11 +41,31 @@ def last_weekday_of_month(year: int, month: int, weekday: int = 1) -> date:
     return d - timedelta(days=(d.weekday() - weekday) % 7)
 
 
+# Nifty expires on Tuesdays, Sensex on Thursdays; the rest on the month's last Tuesday.
+WEEKLY_EXPIRY = {"^NSEI": 1, "^BSESN": 3}
+
+
+def default_expiry(symbol: str, today: date) -> date:
+    """The next expiry after today. On expiry day itself the old contract has only hours of value left,
+    so the page opens on the following one; today's can still be picked by hand until it closes."""
+    start = today + timedelta(days=1)
+    if symbol in WEEKLY_EXPIRY:
+        return next_weekday(start, WEEKLY_EXPIRY[symbol])
+    expiry = last_weekday_of_month(start.year, start.month, 1)
+    if expiry < start:
+        expiry = last_weekday_of_month(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    return expiry
+
+
+def expiry_close(expiry: date) -> datetime:
+    """When the contract stops trading: 15:30 IST."""
+    return datetime.combine(expiry, time(15, 30))
+
+
 def years_to_expiry(expiry: date, now: datetime | None = None) -> float:
-    """Calendar time to 15:30 IST on expiry day, in years (minimum ~1 hour)."""
+    """Calendar time to 15:30 IST on expiry day, in years (at least a minute, so the formulas stay finite)."""
     now = now or datetime.now()
-    close = datetime.combine(expiry, datetime.min.time()) + timedelta(hours=15, minutes=30)
-    return max((close - now).total_seconds() / (365 * 24 * 3600), 1 / (365 * 24))
+    return max((expiry_close(expiry) - now).total_seconds(), 60) / (365 * 24 * 3600)
 
 
 def _d1_d2(S, K, T, r, sigma):

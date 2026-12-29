@@ -99,17 +99,17 @@ def risk_metrics(close: pd.Series, market: pd.Series | None = None, risk_free: f
     return out
 
 
-# Approximate Indian brokerage and statutory charges. Rates change with budgets and exchange
+# Approximate Indian brokerage and statutory charges: STT as of 1 April 2026, NSE fees as of March 2026. Rates change with budgets and exchange
 # circulars, so every rate is editable in the app; these defaults are a reasonable starting point.
 DEFAULT_RATES = {
     "Equity delivery": {"brokerage_pct": 0.0, "brokerage_cap": 0.0, "stt_buy": 0.1, "stt_sell": 0.1,
-                        "exchange": 0.00297, "stamp_buy": 0.015, "sebi": 0.0001, "gst": 18.0},
+                        "exchange": 0.00307, "stamp_buy": 0.015, "sebi": 0.0001, "gst": 18.0},
     "Equity intraday": {"brokerage_pct": 0.03, "brokerage_cap": 20.0, "stt_buy": 0.0, "stt_sell": 0.025,
-                        "exchange": 0.00297, "stamp_buy": 0.003, "sebi": 0.0001, "gst": 18.0},
-    "Futures": {"brokerage_pct": 0.03, "brokerage_cap": 20.0, "stt_buy": 0.0, "stt_sell": 0.02,
-                "exchange": 0.00173, "stamp_buy": 0.002, "sebi": 0.0001, "gst": 18.0},
-    "Options (on premium)": {"brokerage_pct": 100.0, "brokerage_cap": 20.0, "stt_buy": 0.0, "stt_sell": 0.1,
-                             "exchange": 0.03503, "stamp_buy": 0.003, "sebi": 0.0001, "gst": 18.0},
+                        "exchange": 0.00307, "stamp_buy": 0.003, "sebi": 0.0001, "gst": 18.0},
+    "Futures": {"brokerage_pct": 0.03, "brokerage_cap": 20.0, "stt_buy": 0.0, "stt_sell": 0.05,
+                "exchange": 0.00183, "stamp_buy": 0.002, "sebi": 0.0001, "gst": 18.0},
+    "Options (on premium)": {"brokerage_pct": 100.0, "brokerage_cap": 20.0, "stt_buy": 0.0, "stt_sell": 0.15,
+                             "exchange": 0.03553, "stamp_buy": 0.003, "sebi": 0.0001, "gst": 18.0},
 }
 
 

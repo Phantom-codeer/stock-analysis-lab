@@ -17,6 +17,7 @@ import server  # noqa: E402
 import yfinance as yf  # noqa: E402
 
 from lib import analysis, cache, data, news  # noqa: E402
+from pages import fno  # noqa: E402
 from pages.common import NotFound, prices  # noqa: E402
 
 UNKNOWN = "NOTREAL"
@@ -144,6 +145,10 @@ def test_probabilities_stay_probabilities(api):
     assert race["first"] + race["stopFirst"] + race["neither"] == pytest.approx(100, abs=0.1)
 
 
+def test_charge_rates_reach_the_page_unrounded(api):
+    assert read(api, "trade", symbol="RELIANCE")["rates"] == server.DEFAULT_RATES
+
+
 def test_position_size_respects_the_risk_budget(api):
     plan = send(api, "trade/plan", {"symbol": "RELIANCE", "capital": 100_000, "risk": 1, "entry": 1000, "stop": 950}).json()
     assert plan["qty"] == 20 and plan["loss"] == pytest.approx(1000)
@@ -172,6 +177,15 @@ def test_implied_volatility_finds_the_one_it_was_priced_at(api):
     call = next(leg for leg in condor["legs"] if leg["type"] == "Call")
     found = read(api, "options/implied", symbol="^NSEI", expiry=setup["expiry"], kind="Call", strike=call["strike"], premium=call["premium"])
     assert found["iv"] == pytest.approx(setup["iv"], abs=0.5)
+
+
+def test_expired_contracts_are_refused(api, monkeypatch):
+    late = pd.Timestamp(f"{data.expected_session():%Y-%m-%d} 15:31").to_pydatetime()
+    monkeypatch.setattr(fno, "now_ist", lambda: late)
+    url = f"{api}/api/options?symbol=^NSEI&iv=14.7&expiry="
+    assert requests.get(f"{url}{late:%Y-%m-%d}", timeout=60).status_code == 400
+    monkeypatch.setattr(fno, "now_ist", lambda: late.replace(hour=12))
+    assert requests.get(f"{url}{late:%Y-%m-%d}", timeout=60).json()["days"] == pytest.approx(3.5 / 24, abs=0.03)
 
 
 def test_option_chain_upload(api):

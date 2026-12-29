@@ -1,7 +1,7 @@
 """F&O: expected move, strategy payoffs, a theoretical chain, an uploaded option chain and implied volatility."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -10,18 +10,7 @@ from lib import analysis, indicators as ind, options as opt
 
 from pages.common import BadRequest, clean, heading, now_ist, prices
 
-WEEKLY = {"^NSEI": 1, "^BSESN": 3}  # Nifty expires on Tuesdays, Sensex on Thursdays; the rest on the month's last Tuesday
 MAX_LEGS = 12
-
-
-def default_expiry(symbol: str, now: datetime) -> date:
-    today = now.date()
-    if symbol in WEEKLY:
-        return opt.next_weekday(today, WEEKLY[symbol])
-    expiry = opt.last_weekday_of_month(today.year, today.month, 1)
-    if expiry < today:
-        expiry = opt.last_weekday_of_month(today.year + (today.month == 12), today.month % 12 + 1, 1)
-    return expiry
 
 
 def context(symbol: str, expiry: str = "", iv: float | None = None, rate: float = 6.5) -> dict:
@@ -29,11 +18,11 @@ def context(symbol: str, expiry: str = "", iv: float | None = None, rate: float 
     daily = prices(symbol, "2y", least=60)
     now = now_ist()
     try:
-        day = date.fromisoformat(expiry) if expiry else default_expiry(symbol, now)
+        day = date.fromisoformat(expiry) if expiry else opt.default_expiry(symbol, now.date())
     except ValueError:
         raise BadRequest("Pick an expiry date.") from None
-    if day < now.date():
-        raise BadRequest("Pick an expiry date that has not passed.")
+    if now >= opt.expiry_close(day):
+        raise BadRequest("Those contracts have expired. Pick a later expiry date.")
     realised = float(ind.realized_vol(daily["Close"], 20).iloc[-1])
     if iv is None:
         vix = analysis.daily("^INDIAVIX", "1y") if symbol == "^NSEI" else pd.DataFrame()

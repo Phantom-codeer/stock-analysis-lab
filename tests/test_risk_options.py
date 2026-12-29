@@ -1,5 +1,5 @@
 import math
-from datetime import date
+from datetime import date, datetime
 
 import numpy as np
 import pytest
@@ -92,6 +92,30 @@ def test_parse_nse_csv_and_analytics():
 def test_parse_rejects_non_chain():
     with pytest.raises(ValueError):
         opt.parse_option_chain_csv(b"a,b,c\n1,2,3\n")
+
+
+def test_fno_charges_use_the_rates_in_force_since_april_2026():
+    futures = risk.trade_charges(1_000_000, 1_000_000, risk.DEFAULT_RATES["Futures"])
+    options = risk.trade_charges(100_000, 100_000, risk.DEFAULT_RATES["Options (on premium)"])
+    assert futures["STT"] == pytest.approx(500) and options["STT"] == pytest.approx(150)
+
+
+@pytest.mark.parametrize("symbol, today, expiry", [
+    ("^NSEI", date(2026, 12, 28), date(2026, 12, 29)),        # the day before
+    ("^NSEI", date(2026, 12, 29), date(2027, 1, 5)),          # expiry day -> next week
+    ("^BSESN", date(2026, 12, 31), date(2027, 1, 7)),
+    ("RELIANCE.NS", date(2026, 12, 28), date(2026, 12, 29)),
+    ("RELIANCE.NS", date(2026, 12, 29), date(2027, 1, 26)),   # expiry day -> next month, across the year
+    ("^NSEBANK", date(2026, 12, 31), date(2027, 1, 26)),
+])
+def test_the_page_opens_on_a_contract_with_time_left(symbol, today, expiry):
+    assert opt.default_expiry(symbol, today) == expiry
+
+
+def test_time_to_expiry_is_not_padded():
+    day = date(2026, 12, 29)
+    assert opt.years_to_expiry(day, datetime(2026, 12, 29, 15, 0)) * 365 * 24 == pytest.approx(0.5)
+    assert 0 < opt.years_to_expiry(day, datetime(2026, 12, 29, 20, 0)) * 365 * 24 < 0.02
 
 
 def test_expiry_helpers_and_steps():

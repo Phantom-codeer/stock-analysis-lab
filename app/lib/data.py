@@ -90,12 +90,40 @@ def _history(symbol: str, period: str, interval: str) -> pd.DataFrame:
     return df
 
 
+def _starts_late(symbol: str, period: str, df: pd.DataFrame) -> bool:
+    """Yahoo has only a few weeks of daily prices for many BSE stocks, whatever period is asked for."""
+    if not symbol.endswith(".BO") or not period.endswith("y") or df.empty:
+        return False
+    return df.index[0] > expected_session() - pd.DateOffset(years=int(period[:-1])) + pd.Timedelta(days=30)
+
+
+def add_nse_past(bse: pd.DataFrame, nse: pd.DataFrame) -> pd.DataFrame:
+    """Put the same share's NSE prices in front of a short BSE history.
+
+    The two exchanges trade within a fraction of a percent of each other, but BSE volume is far lower, so
+    the borrowed volume is scaled to BSE's level. `attrs["bse_from"]` records where BSE's own prices start.
+    """
+    both = bse.index.intersection(nse.index)
+    older = nse[nse.index < bse.index[0]] if len(both) >= 5 else nse.iloc[:0]
+    if older.empty or abs((bse["Close"][both] / nse["Close"][both]).median() - 1) > 0.03:  # not the same share
+        return bse
+    older = older[bse.columns].copy()
+    traded = nse["Volume"][both].sum()
+    older["Volume"] = (older["Volume"] * (bse["Volume"][both].sum() / traded if traded > 0 else 0)).round()
+    out = pd.concat([older, bse])
+    out.attrs["bse_from"] = f"{bse.index[0]:%Y-%m-%d}"
+    return out
+
+
 def history(symbol: str, period: str = "5y", interval: str = "1d") -> pd.DataFrame:
     """OHLCV bars, split/dividend adjusted. Empty frame if Yahoo has nothing."""
     try:
-        return _history(symbol, period, interval)
+        df = _history(symbol, period, interval)
     except Exception:  # network errors, delisted symbols, rate limits
         return pd.DataFrame(columns=OHLCV)
+    if interval == "1d" and _starts_late(symbol, period, df):
+        df = add_nse_past(df, history(symbol[:-3] + ".NS", period))
+    return df
 
 
 @cached(ttl=300)
@@ -126,9 +154,15 @@ def together(*calls) -> list:
 def batch_history(symbols: tuple[str, ...], period: str = "1y") -> dict[str, pd.DataFrame]:
     """Daily OHLCV for many symbols in one request: {symbol: frame}."""
     try:
-        return _batch_history(tuple(symbols), period) if symbols else {}
+        out = _batch_history(tuple(symbols), period) if symbols else {}
     except Exception:
         return {}
+    late = [sym for sym, frame in out.items() if _starts_late(sym, period, frame)]
+    nse = batch_history(tuple(sym[:-3] + ".NS" for sym in late), period) if late else {}
+    for sym in late:
+        if sym[:-3] + ".NS" in nse:
+            out[sym] = add_nse_past(out[sym], nse[sym[:-3] + ".NS"])
+    return out
 
 
 def _split(raw: pd.DataFrame, symbols, intraday: bool) -> dict[str, pd.DataFrame]:

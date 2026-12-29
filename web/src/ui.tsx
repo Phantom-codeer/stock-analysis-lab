@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { get, type Who } from "./api";
 import { Move } from "./charts";
-import { day, price, signed } from "./format";
+import { day, long, price, signed } from "./format";
 import { useSymbol } from "./router";
 
 /** The coloured block every page opens with. */
@@ -47,7 +47,7 @@ export function StockBand({ who, action = "Change stock" }: { who: Who | null; a
     e.preventDefault();
     if (text.trim()) setId(toId(text, names, bse)); else setText(label);
   };
-  return (
+  return (<>
     <form className="stockband" onSubmit={submit} role="search" style={{ "--chars": Math.max(label.length, 12) } as CSSProperties}>
       <label className="sr" htmlFor="stock">Company or NSE symbol</label>
       <input id="stock" list="known" value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} autoComplete="off" spellCheck={false} maxLength={40} />
@@ -60,7 +60,8 @@ export function StockBand({ who, action = "Change stock" }: { who: Who | null; a
       </fieldset>
       <button type="submit">{action}</button>
     </form>
-  );
+    {who?.id === id && who.bseFrom && <p className="borrowed">Yahoo's BSE prices for this stock start on {long(who.bseFrom)}. Earlier prices are from NSE, with volume scaled to BSE's level.</p>}
+  </>);
 }
 
 export function WhoLine({ who }: { who: Who }) {

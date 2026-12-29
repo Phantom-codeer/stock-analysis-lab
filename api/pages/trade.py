@@ -12,8 +12,8 @@ def setup(symbol: str) -> dict:
     """What the form needs before anything is typed: the last close, stop ideas and default charge rates."""
     df = prices(symbol)
     stops = risk.stop_suggestions(df)
-    return clean({**heading(symbol, df), "rates": risk.DEFAULT_RATES,
-                  "stops": [{"name": r.method, "price": r.stop, "distance": r.distance_pct, "note": r.note} for r in stops.itertuples()]})
+    return {"rates": risk.DEFAULT_RATES, **clean({**heading(symbol, df),  # rates stay unrounded: some are below 0.001%
+                  "stops": [{"name": r.method, "price": r.stop, "distance": r.distance_pct, "note": r.note} for r in stops.itertuples()]})}
 
 
 def plan(symbol: str, capital: float, risk_pct: float, entry: float | None, stop: float | None, reward: float, lot: int, days: int,

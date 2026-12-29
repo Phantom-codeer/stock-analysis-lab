@@ -16,7 +16,11 @@ def daily(symbol: str, period: str = "10y") -> pd.DataFrame:
 
 def daily_with_indicators(symbol: str, period: str = "10y") -> pd.DataFrame:
     df = daily(symbol, period)
-    return ind.add_all(df) if not df.empty else df
+    if df.empty:
+        return df
+    out = ind.add_all(df)
+    out.attrs = dict(df.attrs)  # where borrowed NSE prices end; pandas may drop it along the way
+    return out
 
 
 def profile(symbol: str) -> dict:

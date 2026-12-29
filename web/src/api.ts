@@ -47,7 +47,7 @@ export async function post<T>(path: string, body: unknown, signal?: AbortSignal)
 }
 
 /** What every stock page knows about its stock. */
-export type Who = { symbol: string; id: string; name: string; index: boolean; exchange: "NSE" | "BSE"; sector: string; price: number; day: number | null; asOf: string; open: boolean };
+export type Who = { symbol: string; id: string; name: string; index: boolean; exchange: "NSE" | "BSE"; sector: string; price: number; day: number | null; asOf: string; open: boolean; bseFrom?: string | null };
 
 type Loaded<T> = { data: T | null; error: string; busy: boolean; retry: () => void };
 const seen = new Map<string, { at: number; data: unknown }>();
