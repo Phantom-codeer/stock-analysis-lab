@@ -7,15 +7,23 @@ from __future__ import annotations
 
 import logging
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pandas as pd
-import streamlit as st
 import yfinance as yf
+
+from lib.cache import cached
+from lib.universe import INDICES, SECTOR_INDICES
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
+THREADS = 12  # requests at once in a batch; the library default is one per CPU core, which crawls on small servers
 OHLCV = ["Open", "High", "Low", "Close", "Volume"]
+IST = ZoneInfo("Asia/Kolkata")
+_INDIAN_INDICES = {*INDICES.values(), *SECTOR_INDICES.values()}
 
 
 def _clean(df: pd.DataFrame, intraday: bool) -> pd.DataFrame:
@@ -34,33 +42,104 @@ def _clean(df: pd.DataFrame, intraday: bool) -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+def _is_indian(symbol: str) -> bool:
+    return symbol.endswith((".NS", ".BO")) or symbol in _INDIAN_INDICES
+
+
+def expected_session(now: datetime | None = None) -> pd.Timestamp:
+    """The latest weekday whose session has started (IST). Exchange holidays are not known here."""
+    now = now or datetime.now(IST).replace(tzinfo=None)
+    day = now.date() if now.time() >= time(9, 20) else now.date() - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return pd.Timestamp(day)
+
+
+def add_missing_sessions(daily: pd.DataFrame, bars: pd.DataFrame) -> pd.DataFrame:
+    """Append sessions that are newer than the last daily bar, built from intraday bars.
+
+    Yahoo sometimes leaves the newest daily close blank for a day or more while its 5-minute bars
+    are complete. The last 5-minute price can differ slightly from the official NSE close.
+    """
+    if daily.empty or bars.empty:
+        return daily
+    new = bars[bars.index.normalize() > daily.index[-1]]
+    if new.empty:
+        return daily
+    built = new.groupby(new.index.normalize()).agg(
+        {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+    return pd.concat([daily, built[daily.columns]])
+
+
+def _is_behind(symbol: str, daily: pd.DataFrame) -> bool:
+    return _is_indian(symbol) and not daily.empty and daily.index[-1] < expected_session()
+
+
+@cached(ttl=300)
+def _history(symbol: str, period: str, interval: str) -> pd.DataFrame:
+    raw = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True)
+    df = _clean(raw, intraday=interval not in ("1d", "1wk", "1mo"))
+    if df.empty:
+        raise LookupError(f"Yahoo sent no prices for {symbol}")  # an exception is not cached, an empty answer would be
+    if interval == "1d" and _is_behind(symbol, df):
+        try:
+            bars = yf.Ticker(symbol).history(period="5d", interval="5m", auto_adjust=True)
+        except Exception:  # keep the older daily bars rather than nothing
+            return df
+        df = add_missing_sessions(df, _clean(bars, intraday=True))
+    return df
+
+
 def history(symbol: str, period: str = "5y", interval: str = "1d") -> pd.DataFrame:
     """OHLCV bars, split/dividend adjusted. Empty frame if Yahoo has nothing."""
     try:
-        raw = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True)
+        return _history(symbol, period, interval)
     except Exception:  # network errors, delisted symbols, rate limits
         return pd.DataFrame(columns=OHLCV)
-    return _clean(raw, intraday=interval not in ("1d", "1wk", "1mo"))
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@cached(ttl=300)
+def _batch_history(symbols: tuple[str, ...], period: str) -> dict[str, pd.DataFrame]:
+    raw = yf.download(list(symbols), period=period, interval="1d", auto_adjust=True,
+                      progress=False, group_by="ticker", threads=THREADS)
+    out = _split(raw, symbols, intraday=False)
+    if not out:
+        raise LookupError("Yahoo sent no prices")
+    behind = [sym for sym, frame in out.items() if _is_behind(sym, frame)]
+    if behind:
+        try:
+            bars = yf.download(behind, period="5d", interval="5m", auto_adjust=True,
+                               progress=False, group_by="ticker", threads=THREADS)
+        except Exception:  # keep the older daily bars rather than nothing
+            return out
+        for sym, frame in _split(bars, behind, intraday=True).items():
+            out[sym] = add_missing_sessions(out[sym], frame)
+    return out
+
+
+def together(*calls) -> list:
+    """Run fetches that do not need each other at the same time; results come back in order."""
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [f.result() for f in [pool.submit(call) for call in calls]]
+
+
 def batch_history(symbols: tuple[str, ...], period: str = "1y") -> dict[str, pd.DataFrame]:
     """Daily OHLCV for many symbols in one request: {symbol: frame}."""
-    if not symbols:
-        return {}
     try:
-        raw = yf.download(list(symbols), period=period, interval="1d", auto_adjust=True,
-                          progress=False, group_by="ticker", threads=True)
+        return _batch_history(tuple(symbols), period) if symbols else {}
     except Exception:
         return {}
+
+
+def _split(raw: pd.DataFrame, symbols, intraday: bool) -> dict[str, pd.DataFrame]:
+    """A yf.download result -> one cleaned frame per symbol, skipping symbols without data."""
     out = {}
     for sym in symbols:
         try:
             frame = raw[sym] if isinstance(raw.columns, pd.MultiIndex) else raw
         except KeyError:
             continue
-        frame = _clean(frame, intraday=False)
+        frame = _clean(frame, intraday)
         if not frame.empty:
             out[sym] = frame
     return out
@@ -78,17 +157,23 @@ _INFO_FIELDS = {
 }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def info(symbol: str) -> dict:
-    """Company profile and valuation fields (whatever Yahoo has; missing keys are absent)."""
-    try:
-        raw = yf.Ticker(symbol).info or {}
-    except Exception:
-        return {}
+@cached(ttl=3600)
+def _info(symbol: str) -> dict:
+    raw = yf.Ticker(symbol).info or {}
+    if not (raw.get("longName") or raw.get("shortName")):
+        raise LookupError(f"Yahoo sent no profile for {symbol}")  # an exception is not cached, an empty answer would be
     return {new: raw[old] for old, new in _INFO_FIELDS.items() if raw.get(old) not in (None, "")}
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+def info(symbol: str) -> dict:
+    """Company profile and valuation fields (whatever Yahoo has; missing keys are absent)."""
+    try:
+        return _info(symbol)
+    except Exception:  # try again on the next request instead of remembering the failure for an hour
+        return {}
+
+
+@cached(ttl=900)
 def yahoo_news(symbol: str) -> list[dict]:
     """Headlines Yahoo attaches to a ticker: [{title, link, published, source, summary}]."""
     try:

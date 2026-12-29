@@ -1,7 +1,7 @@
 # Stock Analysis Lab: probability-based analysis for Indian stocks, intraday and F&O
 
-A Streamlit web app that pulls live NSE/BSE prices and Indian market news, then answers the questions a trader
-actually asks:
+A website that pulls NSE/BSE prices and Indian market news, then answers the questions a trader actually asks.
+Python does the calculations behind a small HTTP API; React and TypeScript draw the pages.
 
 - **Is this stock trending, and since when?**
 - **How far does it usually rally or fall?** What were its worst drawdowns, and how long did recovery take?
@@ -12,7 +12,7 @@ actually asks:
 
 It is **read-only**: it never logs in to a broker or a Demat account and cannot place orders.
 
-**Live app:** _add your Streamlit Community Cloud link here after deploying (section 8)_
+**Live site:** [aryan-stock-lab.vercel.app](https://aryan-stock-lab.vercel.app)
 
 > Educational analysis, not investment advice. Not registered with SEBI as an investment adviser or research analyst.
 
@@ -21,13 +21,13 @@ It is **read-only**: it never logs in to a broker or a Demat account and cannot 
 ## Contents
 
 1. [Key findings](#1-key-findings)
-2. [What the app does (9 pages)](#2-what-the-app-does-9-pages)
+2. [What the site does](#2-what-the-site-does)
 3. [How it works](#3-how-it-works)
 4. [The methods in plain language](#4-the-methods-in-plain-language)
 5. [Project structure](#5-project-structure)
 6. [Run it on your computer](#6-run-it-on-your-computer)
 7. [Tests](#7-tests)
-8. [Deploy it for free](#8-deploy-it-for-free)
+8. [Put it online](#8-put-it-online)
 9. [Explaining it in an interview](#9-explaining-it-in-an-interview)
 10. [Resume bullets](#10-resume-bullets)
 11. [Glossary](#11-glossary)
@@ -80,10 +80,11 @@ uptrends; 74% above their 200-day average; India VIX 14.9 ("normal").
 
 ---
 
-## 2. What the app does (9 pages)
+## 2. What the site does
 
 | Page | What you get |
 |---|---|
+| **Home** | The day at a glance: Nifty's last session, sectors, the strongest trends, and a worked example of each question the site answers |
 | **Market pulse** | Nifty, Sensex, Bank Nifty, India VIX with sparklines; Nifty trend; breadth (advancers/decliners, % above 50/200-day averages); sector performance for 1D–1Y; top movers; global cues (US, Asia, crude, gold, USD/INR, US 10Y); market news mood |
 | **Trend scanner** | Scores 54 large caps (or your own list) and filters: strong uptrends, fresh uptrends, near 52-week high on volume, pullbacks in uptrends, oversold, downtrends. Click a row to open the stock |
 | **Stock analysis** | Today's move vs a typical day; an **overall outlook** scorecard; candlestick chart with averages, Bollinger, Supertrend, support/resistance, volume, RSI, MACD; trend breakdown and age; past swings, drawdowns, biggest days, monthly heatmap, seasonality; fundamentals and analyst targets; correlation and beta to Nifty, sector, rupee, crude, gold, US yields and the previous US session |
@@ -92,7 +93,7 @@ uptrends; 74% above their 200-day average; India VIX 14.9 ("normal").
 | **Risk & position size** | Quantity from capital and risk %; stop-loss suggestions (ATR, chandelier, swing lows, Supertrend); break-even win rate, expected value after charges, Kelly fraction; Indian charges (STT, exchange, SEBI, stamp duty, GST); volatility, max drawdown, VaR, expected shortfall, Sharpe, Sortino, beta |
 | **Intraday** | 1/5/15-minute candles with VWAP and EMAs; opening-range breakout; classic, Camarilla and CPR pivots; relative volume; a five-signal intraday bias; chance of touching each level before the close |
 | **F&O options** | Expected move by expiry; strategy builder (9 presets or any legs) with payoff at expiry and today, max profit/loss, breakevens, probability of profit, net Greeks; option-chain CSV analysis (PCR, max pain, OI walls, change in OI, IV smile); theoretical chain; implied-volatility calculator |
-| **How it works** | Every method, formula, data source and limitation, in the app itself |
+| **How it works** | Every method, formula, data source and limitation, on the site itself |
 
 ---
 
@@ -117,17 +118,24 @@ uptrends; 74% above their 200-day average; India VIX 14.9 ("normal").
                                    │
                     lib/analysis.py (shared, cached per symbol)
                                    │
-              app/views/*.py  ──►  Streamlit pages + Plotly charts (lib/charts.py)
+              api/pages/*.py  ──►  JSON over HTTP (api/server.py, answers kept 5 min)
+                                   │
+              web/src  ──►  React pages + hand-written SVG charts
 ```
 
 Design choices:
 
-- **All calculation code is plain Python with no Streamlit in it** (except caching), so it is unit-tested offline.
+- **All calculation code is plain Python in `app/lib`**, with no page or drawing code in it, so it is unit-tested
+  offline. The website and the earlier Streamlit version (`app/views`) both use it, so their numbers agree.
+- **The view is in the address.** The stock and the open tab are part of the URL, so any view can be shared.
 - **Caching** keeps the app fast and polite to data providers: prices 5 min, profiles and models 1 hour, news 15 min.
+  A failed lookup is never kept, so the next visitor gets a fresh try.
 - **No NSE scraping.** Option-chain numbers come from a CSV the user downloads from nseindia.com, or are computed
   with Black-Scholes from an implied volatility the user chooses (India VIX by default for Nifty).
-- **Charts** use a colour-blind-checked palette; gains/losses use aqua-green vs red (which passes a colour-vision
-  check where plain green/red does not), and up candles are hollow, so direction never depends on colour alone.
+- **Charts never rely on colour alone.** Up candles are hollow and down candles filled, lines differ by dash as well
+  as colour, and most charts have a "See the numbers" table.
+- **Recent sessions are never silently missing.** When Yahoo's newest daily bar is late, it is rebuilt from the
+  5-minute bars of that session.
 
 ---
 
@@ -168,11 +176,21 @@ Brent's method, probability of profit from the lognormal distribution, max pain,
 
 ```
 stock-analysis-lab/
+├── api/
+│   ├── server.py             HTTP API: routes, input checks, caching; also serves the built site
+│   └── pages/                one file per group of pages (home, market, stock, odds, headlines, trade, session, fno)
+├── web/
+│   ├── src/pages/            one file per page
+│   ├── src/sections/         home page sections, header, footer
+│   ├── src/plots.tsx         SVG charts: candles, lines, bars, histogram, fan, payoff
+│   ├── src/ui.tsx            shared parts: stock picker, tabs, fields, tables
+│   └── src/api.ts            reads the API, with loading, error and retry states
 ├── app/
-│   ├── streamlit_app.py      entry point: page navigation + symbol picker in the sidebar
+│   ├── streamlit_app.py      the earlier Streamlit version of the site
 │   ├── lib/                  all calculations (no UI), unit-tested
 │   │   ├── universe.py       symbols: indices, sector indices, global cues, 54 large caps, symbol parsing
 │   │   ├── data.py           Yahoo Finance prices, batch downloads, company info (cached)
+│   │   ├── cache.py          keeps answers for a set time; failed lookups are never kept
 │   │   ├── news.py           RSS feeds, de-duplication, finance-aware sentiment, aggregation
 │   │   ├── indicators.py     SMA/EMA, RSI, MACD, Bollinger, ATR, ADX, OBV, stochastic, Supertrend
 │   │   ├── trend.py          trend score, regression slope, swing points, trend age, support/resistance
@@ -184,14 +202,16 @@ stock-analysis-lab/
 │   │   ├── intraday.py       VWAP, opening range, pivots, Parkinson volatility, touch probability, bias
 │   │   ├── options.py        Black-Scholes, Greeks, IV, strategies, payoff stats, NSE chain CSV, max pain
 │   │   ├── analysis.py       cached per-symbol building blocks shared by pages
-│   │   ├── charts.py         Plotly figures with one consistent style
-│   │   └── ui.py             formatting (₹ with lakh/crore grouping), badges, notices
-│   └── views/                one file per page (market, scanner, stock, probability, news, risk, intraday, options, about)
-├── tests/                    49 offline unit tests on synthetic data
-├── scripts/run_app.py        start the app from any folder
+│   │   ├── charts.py         Plotly figures (Streamlit version)
+│   │   └── ui.py             formatting, badges, notices (Streamlit version)
+│   └── views/                one file per page (Streamlit version)
+├── tests/                    107 offline tests on synthetic data
+├── scripts/run_app.py        start the Streamlit version from any folder
 ├── .streamlit/config.toml    theme and server settings
-├── requirements.txt          runtime dependencies (pinned)
-├── requirements-dev.txt      pytest
+├── requirements.txt          what the website needs (pinned)
+├── requirements-streamlit.txt  adds Streamlit and Plotly for the earlier version
+├── requirements-dev.txt      adds pytest
+├── vercel.json               how the site is hosted (section 8)
 └── pyproject.toml            project metadata and pytest settings
 ```
 
@@ -199,21 +219,28 @@ stock-analysis-lab/
 
 ## 6. Run it on your computer
 
-Needs Python 3.12 or newer and an internet connection (prices and news are fetched live).
+Needs Python 3.12 or newer, Node.js 22.12 or newer, and an internet connection (prices and news are fetched live).
 
 ```powershell
 cd "stock-analysis-lab"
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
-.venv\Scripts\python.exe scripts\run_app.py
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+cd web
+npm install
+npm run build
+cd ..
+.venv\Scripts\python.exe api\server.py
 ```
 
-Open http://localhost:8501. On macOS/Linux use `.venv/bin/python` instead of `.venv\Scripts\python.exe`.
+Open http://localhost:8600. On macOS/Linux use `.venv/bin/python` instead of `.venv\Scripts\python.exe`.
+
+To work on the pages, keep the server running and start `npm run dev` in `web`; http://localhost:5200 then updates as
+you save.
 
 Using it:
 
-1. Pick a stock or index in the sidebar, or type any NSE symbol (`IRCTC`, `TATAPOWER`, `DMART`). Choose **BSE** to
-   type BSE symbols, or add `.BO` yourself.
+1. Type a company name or any NSE symbol (`IRCTC`, `TATAPOWER`, `DMART`) in the stock bar of any stock page. Choose
+   **BSE** for BSE prices, or add `.BO` yourself. The other pages follow the stock you picked.
 2. Start at **Market pulse**, find candidates in **Trend scanner**, study one in **Stock analysis** and
    **Probability lab**, check **News**, then size the trade in **Risk & position size**.
 3. For options, download the option chain CSV from nseindia.com (Market Data → Option Chain → Download (.csv))
@@ -227,7 +254,7 @@ Using it:
 .venv\Scripts\python.exe -m pytest
 ```
 
-49 tests run offline on synthetic price series in a few seconds. They check, among other things:
+107 tests run offline on synthetic price series in under a minute. They check, among other things:
 
 - indicators against hand-computed values (RSI = 100 on a rising series, ATR on constant bars);
 - the trend score on synthetic up- and downtrends, regression slope recovery, trend-age whipsaw handling;
@@ -238,28 +265,35 @@ Using it:
 - Black-Scholes against the textbook value (10.4506), put-call parity, IV round trip, iron condor max profit/loss
   and breakevens, unlimited-risk detection;
 - parsing a real-format NSE option-chain CSV, PCR, max pain and OI walls;
-- position sizing, Kelly, charges, Indian number formatting, symbol parsing, sentiment direction.
+- position sizing, Kelly, charges, Indian number formatting, symbol parsing, sentiment direction;
+- **the API over real HTTP**: every address answers, prices match the source series, sizing respects the risk budget,
+  and bad input gets a readable message instead of a crash.
 
 ---
 
-## 8. Deploy it for free
+## 8. Put it online
 
-1. Create a GitHub repository (for example `stock-analysis-lab`) and push this folder:
-   ```powershell
-   git init
-   git add .
-   git commit -m "Stock Analysis Lab: Indian market analysis app"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/stock-analysis-lab.git
-   git push -u origin main
-   ```
-2. Go to https://share.streamlit.io, sign in with GitHub, click **Create app → Deploy a public app from GitHub**.
-3. Repository: your repo · Branch: `main` · **Main file path: `app/streamlit_app.py`** ·
-   Advanced settings → Python **3.12** or newer.
-4. Deploy, wait a few minutes, then paste the public link at the top of this README.
+The site runs on [Vercel](https://vercel.com). `vercel.json` describes one project with two parts: the built React site,
+and the Python API as a function in Mumbai, close to its visitors. Addresses under `/api` go to Python and
+everything else to the site.
 
-Note: Yahoo Finance sometimes rate-limits shared cloud servers. If a page says "No market data", wait a minute and
-reload; the caching keeps repeat requests low.
+```powershell
+npx vercel@latest deploy --prod
+```
+
+- Vercel builds both parts itself: `npm run build` in `web`, and the packages in `requirements.txt`.
+- Its CDN keeps each answer for 5 minutes and shares it between visitors. While it fetches the next one it may show the
+  previous answer: for 5 more minutes in trading hours, up to an hour when the market is closed.
+- The first visitor after a quiet spell waits longer, because the server starts and reads about 80 price series.
+
+Any host that runs a long-lived Python process also works:
+
+- Build: `pip install -r requirements.txt && cd web && npm ci && npm run build`
+- Start: `python api/server.py`
+- Environment: `HOST=0.0.0.0`; most hosts set `PORT` themselves.
+
+Note: Yahoo Finance sometimes rate-limits shared cloud servers. If a page says market data is not available, wait a
+minute and try again.
 
 ---
 
@@ -281,7 +315,7 @@ measures its own skill and shrinks the probability towards the base rate instead
 - **Action:** a Python data layer (Yahoo Finance + RSS), indicator and trend-scoring modules, a walk-forward
   machine-learning model with calibration, a Monte Carlo simulator for price targets, a nearest-neighbour
   "similar setups" view, position sizing with Indian charges, intraday pivots and VWAP, and a Black-Scholes options
-  toolkit, all behind a 9-page Streamlit app, with 49 unit tests.
+  toolkit, served by a small HTTP API to a React and TypeScript website, with 107 automated tests.
 - **Result:** across 15 stock/horizon tests, out-of-sample AUC averaged 0.505, so the app reports base rates rather
   than false confidence. The Monte Carlo matched the closed-form formula within a few points, and the risk page shows
   concretely why a 2:1 trade can still have negative expected value after costs.
@@ -354,8 +388,9 @@ sentiment can be tested, portfolio-level risk across several positions, and aler
 
 ## 10. Resume bullets
 
-- Built a 9-page **Streamlit** app for Indian equities, intraday and F&O analysis using **Python, pandas, scikit-learn,
-  SciPy and Plotly**, pulling live NSE/BSE prices and news from 6 sources, with 49 unit tests.
+- Built a 10-page website for Indian equities, intraday and F&O analysis with a **Python** API (pandas, scikit-learn,
+  SciPy, Starlette) and a **React/TypeScript** front end with hand-written SVG charts, using NSE/BSE prices and news
+  from 6 sources, with 107 automated tests.
 - Designed a **walk-forward back-tested** direction model (24 features, logistic regression + gradient boosting) with
   calibration and a skill-weighting rule; documented that out-of-sample AUC averaged **0.505 across 15 tests**, and
   built the app to show base rates instead of over-confident predictions.

@@ -19,8 +19,9 @@ import feedparser
 import numpy as np
 import pandas as pd
 import requests
-import streamlit as st
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+
+from lib.cache import cached
 
 GENERAL_FEEDS = {
     "Economic Times": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
@@ -114,7 +115,7 @@ def _parse_time(value) -> pd.Timestamp | None:
         return None
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@cached(ttl=900)
 def fetch_feed(url: str, default_source: str = "") -> list[dict]:
     """Read one RSS feed. Returns [] if the site is down or blocks the request."""
     try:

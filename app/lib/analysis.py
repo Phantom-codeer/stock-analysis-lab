@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
 
 from lib import data, indicators as ind, news, probability as prob, scorecard, trend
+from lib.cache import cached
 from lib.universe import COMPANY_NAMES, YAHOO_SECTOR_TO_INDEX, base_symbol, display_name, is_index
 
 NIFTY, VIX = "^NSEI", "^INDIAVIX"
@@ -19,7 +19,6 @@ def daily_with_indicators(symbol: str, period: str = "10y") -> pd.DataFrame:
     return ind.add_all(df) if not df.empty else df
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def profile(symbol: str) -> dict:
     """Name, sector and matching sector index (empty strings when unknown)."""
     info = {} if is_index(symbol) else data.info(symbol)
@@ -30,27 +29,26 @@ def profile(symbol: str) -> dict:
             "info": info}
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@cached(ttl=600)
 def trend_of(symbol: str) -> trend.TrendResult | None:
     df = daily(symbol, "2y")
     return trend.analyze_trend(df) if len(df) >= 30 else None
 
 
-@st.cache_data(ttl=3600, show_spinner="Training and back-testing the probability model…")
+@cached(ttl=3600)
 def model(symbol: str, horizon: int, threshold: float = 0.0) -> prob.ModelReport:
-    df = daily(symbol, "10y")
-    market = None if symbol == NIFTY else daily(NIFTY, "10y")
-    return prob.direction_probability(df, horizon, threshold, market=market, vix=daily(VIX, "10y"))
+    df, nifty, vix = data.together(*(lambda s=s: daily(s, "10y") for s in (symbol, NIFTY, VIX)))
+    return prob.direction_probability(df, horizon, threshold, market=None if symbol == NIFTY else nifty, vix=vix)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@cached(ttl=3600)
 def analogs(symbol: str, horizon: int) -> dict:
     df = daily(symbol, "10y")
     market = None if symbol == NIFTY else daily(NIFTY, "10y")
     return prob.similar_setups(df, horizon, market=market)
 
 
-@st.cache_data(ttl=900, show_spinner="Reading news from Google News, Economic Times, Moneycontrol, Mint, Business Standard…")
+@cached(ttl=900)
 def stock_headlines(symbol: str) -> pd.DataFrame:
     p = profile(symbol)
     if is_index(symbol):
@@ -58,7 +56,7 @@ def stock_headlines(symbol: str) -> pd.DataFrame:
     return news.stock_news(p["short_name"] or p["name"], base_symbol(symbol), data.yahoo_news(symbol))
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@cached(ttl=900)
 def sector_headlines(sector: str) -> pd.DataFrame:
     return news.sector_news(sector) if sector else news.to_frame([])
 

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "bom1"
+  ],
+  "services": {
+    "web": {
+      "root": "web/",
+      "framework": "vite",
+      "routes": [
+        {
+          "handle": "filesystem"
+        },
+        {
+          "src": "/(market|scanner|stock|probability|news|risk|intraday|options|about)/?",
+          "dest": "/index.html"
+        },
+        {
+          "src": "/.*",
+          "status": 404,
+          "dest": "/404.html"
+        }
+      ]
+    },
+    "api": {
+      "root": ".",
+      "entrypoint": "api.server:app",
+      "functions": {
+        "api/server.py": {
+          "maxDuration": 60,
+          "excludeFiles": "{web/**,tests/**,app/views/**}"
+        }
+      }
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
+}
