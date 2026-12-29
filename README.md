@@ -439,4 +439,5 @@ sentiment can be tested, portfolio-level risk across several positions, and aler
 
 Data: Yahoo Finance (via `yfinance`), Google News, Economic Times, Moneycontrol, Livemint and Business Standard
 RSS feeds. Sentiment: VADER (Hutto & Gilbert, 2014). Code is released under the MIT License (see `LICENSE`).
-No market data is stored in this repository.
+No market data is stored in this repository: prices and news are fetched
+at run time and remain subject to those providers' terms of use.
